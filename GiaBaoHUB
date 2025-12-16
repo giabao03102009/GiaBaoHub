@@ -1,0 +1,278 @@
+--==================================================
+-- GIABAO HUB | FULL SIMULATOR HUB (MOBILE + STUDIO)
+-- AUTO / FARM / PET / EGG / WORLD
+--==================================================
+
+--==================== SERVICES ====================
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local VirtualUser = game:GetService("VirtualUser")
+local TweenService = game:GetService("TweenService")
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
+local Camera = workspace.CurrentCamera
+
+local player = Players.LocalPlayer
+if not player then return end
+
+--==================== CHARACTER ===================
+local char, hum, hrp
+local function setupChar(c)
+	char = c
+	hum = c:WaitForChild("Humanoid")
+	hrp = c:WaitForChild("HumanoidRootPart")
+end
+if player.Character then setupChar(player.Character) end
+player.CharacterAdded:Connect(setupChar)
+
+--==================== REMOTE AUTO DETECT ==========
+local Remotes = {}
+for _,v in pairs(ReplicatedStorage:GetDescendants()) do
+	if v:IsA("RemoteEvent") then
+		Remotes[v.Name:lower()] = v
+	end
+end
+
+local function findRemote(keywords)
+	for name,remote in pairs(Remotes) do
+		for _,k in pairs(keywords) do
+			if name:find(k) then
+				return remote
+			end
+		end
+	end
+	return nil
+end
+
+local TapRemote      = findRemote({"tap","click"})
+local RebirthRemote  = findRemote({"rebirth"})
+local EquipBestRemote= findRemote({"equip","best"})
+local BuyEggRemote   = findRemote({"egg","hatch","open"})
+local SellRemote     = findRemote({"sell"})
+
+--==================== GUI ROOT ====================
+local gui = Instance.new("ScreenGui")
+gui.Name = "GiaBaoHub"
+gui.ResetOnSpawn = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+--==================== MAIN MENU ===================
+local main = Instance.new("Frame", gui)
+main.Size = UDim2.fromScale(0.55,0.6)
+main.Position = UDim2.fromScale(0.225,0.18)
+main.BackgroundColor3 = Color3.fromRGB(15,15,15)
+main.Visible = true
+main.Active = true
+main.Draggable = true
+Instance.new("UICorner",main).CornerRadius = UDim.new(0,20)
+
+local stroke = Instance.new("UIStroke",main)
+stroke.Thickness = 2
+
+local title = Instance.new("TextLabel",main)
+title.Size = UDim2.new(1,0,0,50)
+title.BackgroundTransparency = 1
+title.Text = "GIABAO HUB | SIMULATOR"
+title.Font = Enum.Font.GothamBold
+title.TextSize = 22
+
+--==================== MINI BUTTON (B) =============
+local mini = Instance.new("TextButton",gui)
+mini.Size = UDim2.fromOffset(60,60)
+mini.Position = UDim2.fromScale(0.03,0.45)
+mini.Text = "GB"
+mini.Font = Enum.Font.GothamBold
+mini.TextSize = 16
+mini.TextColor3 = Color3.new(1,1,1)
+Instance.new("UICorner",mini).CornerRadius = UDim.new(1,0)
+
+mini.MouseButton1Click:Connect(function()
+	main.Visible = not main.Visible
+end)
+
+--==================== TAB SYSTEM ==================
+local tabBar = Instance.new("Frame",main)
+tabBar.Position = UDim2.new(0,15,0,55)
+tabBar.Size = UDim2.new(1,-30,0,40)
+tabBar.BackgroundTransparency = 1
+
+local content = Instance.new("Frame",main)
+content.Position = UDim2.new(0,15,0,105)
+content.Size = UDim2.new(1,-30,1,-120)
+content.BackgroundTransparency = 1
+
+local tabs,pages = {},{}
+local hue = 0
+
+local function createTab(name,index)
+	local b = Instance.new("TextButton",tabBar)
+	b.Size = UDim2.new(0,100,1,0)
+	b.Position = UDim2.new(0,(index-1)*105,0,0)
+	b.Text = name
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 13
+	b.BackgroundColor3 = Color3.fromRGB(40,40,40)
+	Instance.new("UICorner",b).CornerRadius = UDim.new(0,10)
+
+	local p = Instance.new("Frame",content)
+	p.Size = UDim2.new(1,0,1,0)
+	p.Visible = false
+	p.BackgroundTransparency = 1
+
+	local lay = Instance.new("UIListLayout",p)
+	lay.Padding = UDim.new(0,10)
+
+	b.MouseButton1Click:Connect(function()
+		for _,pg in pairs(pages) do pg.Visible=false end
+		for _,tb in pairs(tabs) do tb.BackgroundColor3=Color3.fromRGB(40,40,40) end
+		p.Visible=true
+		b.BackgroundColor3=Color3.fromHSV(hue,1,1)
+	end)
+
+	table.insert(tabs,b)
+	table.insert(pages,p)
+	return p
+end
+
+local tabAuto   = createTab("Auto",1)
+local tabPet    = createTab("Pet/Egg",2)
+local tabPlayer = createTab("Player",3)
+local tabWorld  = createTab("World",4)
+local tabInfo   = createTab("Info",5)
+
+pages[1].Visible = true
+
+--==================== UI HELPER ===================
+local function toggle(parent,text,callback)
+	local b = Instance.new("TextButton",parent)
+	b.Size = UDim2.new(1,0,0,42)
+	b.Text = text.." : OFF"
+	b.Font = Enum.Font.Gotham
+	b.TextSize = 14
+	b.BackgroundColor3 = Color3.fromRGB(50,50,50)
+	Instance.new("UICorner",b).CornerRadius = UDim.new(0,10)
+
+	local st=false
+	b.MouseButton1Click:Connect(function()
+		st=not st
+		b.Text=text.." : "..(st and "ON" or "OFF")
+		b.BackgroundColor3 = st and Color3.fromHSV(hue,1,1) or Color3.fromRGB(50,50,50)
+		callback(st)
+	end)
+end
+
+--==================== AUTO ========================
+local autoTap,autoRebirth,autoCollect=false,false,false
+
+toggle(tabAuto,"Auto Tap (Remote)",function(v) autoTap=v end)
+toggle(tabAuto,"Auto Rebirth",function(v) autoRebirth=v end)
+toggle(tabAuto,"Auto Collect Drops",function(v) autoCollect=v end)
+
+task.spawn(function()
+	while task.wait(0.05) do
+		if autoTap then
+			if TapRemote then
+				TapRemote:FireServer()
+			else
+				VirtualUser:Button1Down(Vector2.zero,Camera.CFrame)
+				VirtualUser:Button1Up(Vector2.zero,Camera.CFrame)
+			end
+		end
+	end
+end)
+
+task.spawn(function()
+	while task.wait(1) do
+		if autoRebirth and RebirthRemote then
+			RebirthRemote:FireServer()
+		end
+	end
+end)
+
+task.spawn(function()
+	while task.wait(0.15) do
+		if autoCollect and hrp then
+			for _,v in pairs(workspace:GetDescendants()) do
+				if v:IsA("BasePart") and not v.CanCollide then
+					local n=v.Name:lower()
+					if n:find("orb") or n:find("drop") or n:find("coin") then
+						hrp.CFrame=v.CFrame+Vector3.new(0,3,0)
+					end
+				end
+			end
+		end
+	end
+end)
+
+--==================== PET / EGG ===================
+local autoEgg,autoEquip=false,false
+
+toggle(tabPet,"Auto Buy Egg",function(v) autoEgg=v end)
+toggle(tabPet,"Equip Best Pets",function(v) autoEquip=v end)
+
+task.spawn(function()
+	while task.wait(2) do
+		if autoEgg and BuyEggRemote then
+			BuyEggRemote:FireServer()
+		end
+	end
+end)
+
+task.spawn(function()
+	while task.wait(5) do
+		if autoEquip and EquipBestRemote then
+			EquipBestRemote:FireServer()
+		end
+	end
+end)
+
+--==================== PLAYER ======================
+toggle(tabPlayer,"WalkSpeed 60",function(v)
+	if hum then hum.WalkSpeed = v and 60 or 16 end
+end)
+
+toggle(tabPlayer,"Infinite Jump",function(v)
+	if v then
+		UIS.JumpRequest:Connect(function()
+			if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+		end)
+	end
+end)
+
+--==================== WORLD =======================
+toggle(tabWorld,"Rejoin",function(v)
+	if v then TeleportService:Teleport(game.PlaceId,player) end
+end)
+
+--==================== INFO ========================
+local info = Instance.new("TextLabel",tabInfo)
+info.Size = UDim2.new(1,0,1,0)
+info.TextWrapped=true
+info.BackgroundTransparency=1
+info.Text=
+	"GIABAO HUB\n\n"..
+	"✔ FULL AUTO SIMULATOR\n"..
+	"✔ MOBILE + STUDIO OK\n"..
+	"✔ REMOTE BASED\n\n"..
+	"Không reupload"
+
+info.Font=Enum.Font.Gotham
+info.TextSize=15
+
+--==================== RAINBOW =====================
+RunService.RenderStepped:Connect(function(dt)
+	hue=(hue+dt*0.6)%1
+	local c=Color3.fromHSV(hue,1,1)
+	stroke.Color=c
+	title.TextColor3=c
+	mini.BackgroundColor3=c
+end)
+
+--==================== ANTI AFK ====================
+player.Idled:Connect(function()
+	VirtualUser:Button2Down(Vector2.zero,Camera.CFrame)
+	task.wait(1)
+	VirtualUser:Button2Up(Vector2.zero,Camera.CFrame)
+end)
